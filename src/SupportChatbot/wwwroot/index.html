@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ParcelDesk Support</title>
+  <style>
+    body {
+      margin: 0;
+      background: #eef3f8;
+      color: #17263b;
+      font: 1rem/1.55 system-ui, sans-serif;
+    }
+    main { max-width: 44rem; margin: 3rem auto; padding: 0 1rem; }
+    h1 { margin-bottom: .25rem; }
+    form, .reply {
+      background: #fff;
+      border: 1px solid #cdd9e7;
+      border-radius: .75rem;
+      padding: 1rem;
+    }
+    textarea {
+      display: block;
+      box-sizing: border-box;
+      width: 100%;
+      margin: .5rem 0;
+      padding: .65rem;
+      border: 1px solid #6b819d;
+      border-radius: .4rem;
+      font: inherit;
+    }
+    button {
+      border: 0;
+      border-radius: .4rem;
+      padding: .55rem 1rem;
+      background: #1d4d85;
+      color: #fff;
+      font: inherit;
+      cursor: pointer;
+    }
+    button:disabled { opacity: .6; cursor: wait; }
+    .exchange { margin: 1rem 0; }
+    .customer { margin: 0 0 .5rem; overflow-wrap: anywhere; }
+    .reply p { margin: .35rem 0; }
+    a { color: #174b86; }
+    details { margin-top: .75rem; }
+    summary { cursor: pointer; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>ParcelDesk Support</h1>
+    <p>Ask about order tracking, returns, or refunds.</p>
+
+    <form id="chat-form">
+      <label for="question">Your question</label>
+      <textarea id="question" rows="3" required></textarea>
+      <button id="send" type="submit">Send question</button>
+    </form>
+
+    <p id="status" role="status"></p>
+    <section id="conversation" role="log" aria-label="Conversation"></section>
+  </main>
+
+  <script>
+    const form = document.querySelector("#chat-form");
+    const input = document.querySelector("#question");
+    const send = document.querySelector("#send");
+    const status = document.querySelector("#status");
+    const conversation = document.querySelector("#conversation");
+
+    function showExchange(question, data) {
+      const exchange = document.createElement("article");
+      exchange.className = "exchange";
+
+      const customer = document.createElement("p");
+      customer.className = "customer";
+      customer.textContent = `You: ${question}`;
+
+      const reply = document.createElement("div");
+      reply.className = "reply";
+
+      const answer = document.createElement("p");
+      answer.textContent = data.answer;
+      reply.append(answer);
+
+      const citation = data.citation;
+      if (citation && /^\/help\/[a-z0-9-]+$/.test(citation.articlePath)) {
+        const link = document.createElement("a");
+        link.href = citation.articlePath;
+        link.textContent = `${citation.articleTitle} · ${citation.heading}`;
+        reply.append(link);
+      }
+
+      if (data.status === "handoff" && data.handoff?.summary) {
+        const details = document.createElement("details");
+        const heading = document.createElement("summary");
+        const note = document.createElement("p");
+
+        heading.textContent = "View support summary";
+        note.textContent = data.handoff.summary;
+        details.append(heading, note);
+        reply.append(details);
+      }
+
+      exchange.append(customer, reply);
+      conversation.append(exchange);
+    }
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (send.disabled) return;
+
+      const question = input.value.trim();
+      if (!question) {
+        status.textContent = "Enter a support question.";
+        return;
+      }
+
+      send.disabled = true;
+      input.readOnly = true;
+      status.textContent = "Checking the help center…";
+
+      try {
+        const response = await fetch("/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ question })
+        });
+
+        const data = await response.json().catch(() => null);
+        if (!response.ok || typeof data?.answer !== "string") {
+          throw new Error("The chatbot couldn't respond. Try again.");
+        }
+
+        showExchange(question, data);
+        input.value = "";
+        status.textContent = "";
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        send.disabled = false;
+        input.readOnly = false;
+        input.focus();
+      }
+    });
+  </script>
+</body>
+</html>
